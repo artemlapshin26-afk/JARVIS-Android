@@ -127,6 +127,18 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
 
     private fun handle(raw: String) {
         val c = raw.lowercase(Locale("ru", "RU")).trim()
+        if (pendingCommand == null) {
+            val hasWakeWord = c == "джарвис" || c.startsWith("джарвис ") || c.startsWith("джарвис,") ||
+                c == "jarvis" || c.startsWith("jarvis ") || c.startsWith("jarvis,")
+            if (!hasWakeWord) return
+            val spokenCommand = c.removePrefix("джарвис").removePrefix("jarvis").trimStart(' ', ',', '.', '!', '?')
+            if (spokenCommand.isBlank()) {
+                speak("Слушаю вас, сэр.")
+                return
+            }
+            handleActivatedCommand(spokenCommand)
+            return
+        }
         if (pendingCommand != null) {
             when {
                 listOf("да", "верно", "правильно", "подтверждаю", "выполняй").any { c == it || c.startsWith("$it ") } -> {
@@ -156,6 +168,17 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
             }
             return
         }
+        val description = describeCommand(c)
+        if (description == null) {
+            speak("Сэр, я не распознал поддерживаемую команду. Повторите, пожалуйста.")
+            return
+        }
+        pendingCommand = c
+        pendingDescription = description
+        speak("Сэр, я правильно понял: $description? Скажите «да» или «нет».")
+    }
+
+    private fun handleActivatedCommand(c: String) {
         val description = describeCommand(c)
         if (description == null) {
             speak("Сэр, я не распознал поддерживаемую команду. Повторите, пожалуйста.")
