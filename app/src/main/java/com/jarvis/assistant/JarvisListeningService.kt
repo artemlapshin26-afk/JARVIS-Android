@@ -25,6 +25,7 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
     private var ready = false
     private var restarting = false
     private var isSpeaking = false
+    private var stopping = false
     private var pendingCommand: String? = null
     private var pendingDescription: String? = null
 
@@ -68,7 +69,7 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
                         android.os.Handler(mainLooper).post {
                             isSpeaking = false
                             restarting = false
-                            if (recognizer != null && !isSpeaking) beginListening()
+                            if (recognizer != null && !isSpeaking && !stopping) beginListening()
                         }
                     }
                     @Deprecated("Deprecated in Java")
@@ -83,12 +84,13 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
     private fun speak(text: String) {
         if (ready) {
             isSpeaking = true
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_bg")
+            val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_bg")
+            if (result == TextToSpeech.ERROR) { isSpeaking = false; scheduleRestart() }
         } else scheduleRestart()
     }
 
     private fun beginListening() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) return
+        if (stopping || isSpeaking || !SpeechRecognizer.isRecognitionAvailable(this)) return
         recognizer?.destroy()
         recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { sr ->
             sr.setRecognitionListener(object : RecognitionListener {
@@ -101,7 +103,6 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
                 override fun onResults(results: android.os.Bundle?) {
                     val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                     handle(phrase)
-                    scheduleRestart()
                 }
                 override fun onPartialResults(partialResults: android.os.Bundle?) {}
                 override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
@@ -116,7 +117,7 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun scheduleRestart() {
-        if (restarting) return
+        if (restarting || isSpeaking || stopping) return
         restarting = true
         android.os.Handler(mainLooper).postDelayed({
             restarting = false
@@ -198,8 +199,9 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
                 if (JarvisInCallService.disconnectCurrentCall()) speak("Завершаю разговор, сэр.") else speak("Нет активного разговора.")
             }
             c.contains("останови джарвис") || c.contains("выключи слушание") -> {
+                stopping = true
                 speak("Фоновое слушание остановлено.")
-                stopSelf()
+                android.os.Handler(mainLooper).postDelayed({ stopSelf() }, 1200)
             }
             else -> speak("Сэр, я не совсем расслышал. Повторите, пожалуйста.")
         }
@@ -228,6 +230,7 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onDestroy() {
+        stopping = true
         recognizer?.destroy()
         recognizer = null
         tts?.stop()
