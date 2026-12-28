@@ -6,29 +6,74 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.ContactsContract
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.VideoProfile
 
-class JarvisInCallService : InCallService() {
+class JarvisInCallService : InCallService(), TextToSpeech.OnInitListener {
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var announcedCall: Call? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        tts = TextToSpeech(this, this)
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            val result = tts?.setLanguage(Locale("ru", "RU"))
+            ttsReady = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
+            if (ttsReady) { tts?.setPitch(0.78f); tts?.setSpeechRate(0.86f) }
+        }
+    }
+
+    private fun announceCaller(call: Call) {
+        if (announcedCall === call) return
+        announcedCall = call
+        val handle = call.details.handle
+        val number = handle?.schemeSpecificPart
+        val phrase = when {
+            handle == null || number.isNullOrBlank() -> "Сэр, вам звонит абонент со скрытым номером."
+            checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED -> "Сэр, вам звонит неизвестный номер."
+            else -> {
+                val contactName = try {
+                    val lookup = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+                    contentResolver.query(lookup, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+                } catch (_: Exception) { null }
+                if (contactName.isNullOrBlank()) "Сэр, вам звонит неизвестный номер."
+                else "Сэр, вам звонит $contactName."
+            }
+        }
+        if (ttsReady) tts?.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "incoming_caller")
+    }
+
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
         currentCall = call
         call.registerCallback(object : Call.Callback() {
             override fun onStateChanged(call: Call, state: Int) {
                 if (state == Call.STATE_DISCONNECTED) currentCall = null
-                if (state == Call.STATE_RINGING) showIncomingCallNotification(call)
+                if (state == Call.STATE_RINGING) { showIncomingCallNotification(call); announceCaller(call) }
                 else if (state == Call.STATE_ACTIVE) {
                     getSystemService(NotificationManager::class.java).cancel(CALL_NOTIFICATION_ID)
                 }
             }
         })
-        if (call.state == Call.STATE_RINGING) showIncomingCallNotification(call)
+        if (call.state == Call.STATE_RINGING) { showIncomingCallNotification(call); announceCaller(call) }
     }
 
     override fun onCallRemoved(call: Call) {
         if (currentCall == call) currentCall = null
         getSystemService(NotificationManager::class.java).cancel(CALL_NOTIFICATION_ID)
+        if (announcedCall === call) announcedCall = null
         super.onCallRemoved(call)
     }
 
@@ -53,6 +98,13 @@ class JarvisInCallService : InCallService() {
             .setOngoing(true)
             .build()
         manager.notify(CALL_NOTIFICATION_ID, notification)
+    }
+
+    override fun onDestroy() {
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
+        super.onDestroy()
     }
 
     companion object {
