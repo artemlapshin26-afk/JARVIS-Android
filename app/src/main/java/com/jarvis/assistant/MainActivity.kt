@@ -145,7 +145,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     packageManager.getApplicationLabel(it).toString().lowercase(Locale("ru", "RU")).contains(name)
                 }
                 val launch = app?.let { packageManager.getLaunchIntentForPackage(it.packageName) }
-                if (launch != null) { startActivity(launch); say("Открываю $name.") } else say("Приложение $name не найдено.")
+                if (launch != null) { startActivity(launch); say("Разумеется, сэр. Запускаю $name.") } else say("Приложение $name не найдено.")
             }
             else -> say("Сэр, эту команду я пока не умею выполнять.")
         }
@@ -153,7 +153,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun openChrome() {
         val launch = packageManager.getLaunchIntentForPackage("com.android.chrome")
-        if (launch != null) { startActivity(launch); say("Открываю Chrome, сэр.") }
+        if (launch != null) { startActivity(launch); say("Разумеется, сэр. Открываю Chrome.") }
         else { openBrowser() }
     }
 
@@ -161,7 +161,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com"))
         if (intent.resolveActivity(packageManager) != null) {
             startActivity(intent)
-            say("Открываю браузер, сэр.")
+            say("Разумеется, сэр. Открываю браузер.")
         } else say("Сэр, браузер не найден.")
     }
 
