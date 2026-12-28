@@ -29,7 +29,7 @@ class JarvisInCallService : InCallService(), TextToSpeech.OnInitListener {
         if (status == TextToSpeech.SUCCESS) {
             val result = tts?.setLanguage(Locale("ru", "RU"))
             ttsReady = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
-            if (ttsReady) { tts?.setPitch(0.78f); tts?.setSpeechRate(0.86f) }
+            if (ttsReady) { tts?.setPitch(0.74f); tts?.setSpeechRate(0.84f) }
         }
     }
 
