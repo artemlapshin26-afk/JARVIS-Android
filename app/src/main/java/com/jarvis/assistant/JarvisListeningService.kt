@@ -111,6 +111,15 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
             listOf("запусти браузер", "открой браузер", "открой интернет", "запусти интернет").any { it in c } -> launchBrowser()
             listOf("открой gpt", "открой чат гпт", "открой chatgpt").any { it in c } -> openAi("https://chatgpt.com")
             listOf("открой claude", "открой клауд").any { it in c } -> openAi("https://claude.ai")
+            listOf("ответь на звонок", "прими звонок", "ответь", "принять вызов").any { it in c } -> {
+                if (JarvisInCallService.answerCurrentCall()) speak("Отвечаю на звонок, сэр.") else speak("Сейчас нет входящего звонка.")
+            }
+            listOf("отклони звонок", "сбрось звонок", "отклонить вызов", "не отвечай").any { it in c } -> {
+                if (JarvisInCallService.rejectCurrentCall()) speak("Отклоняю вызов, сэр.") else speak("Сейчас нет входящего звонка.")
+            }
+            listOf("заверши разговор", "закончи звонок", "сбрось вызов").any { it in c } -> {
+                if (JarvisInCallService.disconnectCurrentCall()) speak("Завершаю разговор, сэр.") else speak("Нет активного разговора.")
+            }
             c.contains("останови джарвис") || c.contains("выключи слушание") -> {
                 speak("Фоновое слушание остановлено.")
                 stopSelf()
