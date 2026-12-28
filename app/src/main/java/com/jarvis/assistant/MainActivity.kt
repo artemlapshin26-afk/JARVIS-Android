@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.role.RoleManager
 import android.os.Build
 import android.provider.AlarmClock
+import android.provider.Settings
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -47,6 +48,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         startBackgroundAfterPermission = false
     }
 
+    private val notificationsPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        say(if (ok) "Уведомления JARVIS разрешены." else "Уведомления отключены. Android может скрывать статус фоновой службы.")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
@@ -83,6 +88,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(24.dp))
                         OutlinedButton(onClick = { if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) say("Доступ к контактам уже разрешён.") else contactsPermission.launch(Manifest.permission.READ_CONTACTS) }, modifier = Modifier.fillMaxWidth()) { Text("РАЗРЕШИТЬ ДОСТУП К КОНТАКТАМ") }
                         Button(onClick = { requestDialerRole() }, modifier = Modifier.fillMaxWidth()) { Text("СДЕЛАТЬ JARVIS ПРИЛОЖЕНИЕМ ТЕЛЕФОНА") }
+                        OutlinedButton(onClick = {
+                            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                notificationsPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else say("Уведомления JARVIS уже разрешены.")
+                        }, modifier = Modifier.fillMaxWidth()) { Text("РАЗРЕШИТЬ УВЕДОМЛЕНИЯ") }
+                        OutlinedButton(onClick = {
+                            try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                            catch (_: Exception) { say("Не удалось открыть настройки энергосбережения.") }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("НАСТРОИТЬ ФОНОВУЮ РАБОТУ HONOR") }
                         Text("GPT и Claude открываются только после обнаружения VPN.", color = Color(0xFF8CA9BD), fontSize = 12.sp)
                     }
                 }
