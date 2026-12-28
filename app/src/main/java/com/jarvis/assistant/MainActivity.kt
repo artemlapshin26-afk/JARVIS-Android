@@ -34,6 +34,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var recognizer: SpeechRecognizer? = null
     private var updateStatus: ((String) -> Unit)? = null
     private var voiceReady = false
+    private var pendingCommand: String? = null
+    private var pendingDescription: String? = null
 
     private val contactsPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> say(if (ok) "Доступ к контактам разрешён. Теперь я смогу называть сохранённые контакты." else "Без доступа к контактам я буду объявлять неизвестный номер.") }
 
@@ -125,6 +127,56 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun runCommand(raw: String) {
         val command = raw.lowercase(Locale("ru", "RU")).trim()
+        if (pendingCommand != null) {
+            when {
+                listOf("да", "верно", "правильно", "подтверждаю", "выполняй").any { command == it || command.startsWith("$it ") } -> {
+                    val confirmed = pendingCommand!!
+                    pendingCommand = null
+                    pendingDescription = null
+                    executeCommand(confirmed)
+                }
+                listOf("нет", "неверно", "неправильно", "отмена", "отмени").any { command == it || command.startsWith("$it ") } -> {
+                    pendingCommand = null
+                    pendingDescription = null
+                    say("Понял, сэр. Команда отменена. Повторите правильную команду.")
+                }
+                listOf("повтори", "повтори команду", "что я сказал").any { it in command } -> {
+                    say("Сэр, я понял: ${pendingDescription}. Подтвердите или отмените.")
+                }
+                else -> {
+                    val nextDescription = describeCommand(command)
+                    if (nextDescription != null) {
+                        pendingCommand = command
+                        pendingDescription = nextDescription
+                        say("Предыдущую команду отменил. Сэр, я правильно понял: $nextDescription?")
+                    } else say("Сэр, ответьте «да», «нет» или повторите команду.")
+                }
+            }
+            return
+        }
+        val description = describeCommand(command)
+        if (description == null) {
+            say("Сэр, эту команду я пока не умею выполнять. Попробуйте другую.")
+            return
+        }
+        pendingCommand = command
+        pendingDescription = description
+        say("Сэр, я правильно понял: $description? Скажите «да» или «нет».")
+    }
+
+    private fun describeCommand(command: String): String? = when {
+        "который час" in command || "скажи время" in command || "сколько времени" in command || command == "время" -> "назвать текущее время"
+        "открой gpt" in command || "открой чат гпт" in command || "открой chatgpt" in command -> "открыть ChatGPT после проверки VPN"
+        "открой claude" in command || "открой клауд" in command -> "открыть Claude после проверки VPN"
+        "будильник" in command -> "открыть будильники"
+        "открой browsec" in command || "открой бровсек" in command -> "открыть Browsec"
+        listOf("запусти chrome", "открой chrome", "запусти хром", "открой хром").any { it in command } -> "открыть Chrome"
+        listOf("запусти браузер", "открой браузер", "открой интернет", "запусти интернет").any { it in command } -> "открыть браузер"
+        command.startsWith("открой ") -> "открыть приложение ${command.removePrefix("открой ").trim()}"
+        else -> null
+    }
+
+    private fun executeCommand(command: String) {
         when {
             "который час" in command || "скажи время" in command || "сколько времени" in command || command == "время" -> {
                 val time = SimpleDateFormat("HH:mm", Locale("ru", "RU")).format(Date())
