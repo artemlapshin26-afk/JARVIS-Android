@@ -35,6 +35,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var updateStatus: ((String) -> Unit)? = null
     private var voiceReady = false
 
+    private val contactsPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> say(if (ok) "Доступ к контактам разрешён. Теперь я смогу называть сохранённые контакты." else "Без доступа к контактам я буду объявлять неизвестный номер.") }
+
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) listen() else say("Сэр, разрешение на микрофон не предоставлено.")
     }
@@ -70,6 +72,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(12.dp))
                         OutlinedButton(onClick = { say("Да, сэр?") }, modifier = Modifier.fillMaxWidth()) { Text("ПРОВЕРИТЬ ГОЛОС") }
                         Spacer(Modifier.height(24.dp))
+                        OutlinedButton(onClick = { if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) say("Доступ к контактам уже разрешён.") else contactsPermission.launch(Manifest.permission.READ_CONTACTS) }, modifier = Modifier.fillMaxWidth()) { Text("РАЗРЕШИТЬ ДОСТУП К КОНТАКТАМ") }
                         Button(onClick = { requestDialerRole() }, modifier = Modifier.fillMaxWidth()) { Text("СДЕЛАТЬ JARVIS ПРИЛОЖЕНИЕМ ТЕЛЕФОНА") }
                         Text("GPT и Claude открываются только после обнаружения VPN.", color = Color(0xFF8CA9BD), fontSize = 12.sp)
                     }
