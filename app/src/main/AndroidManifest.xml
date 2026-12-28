@@ -10,6 +10,10 @@
     <queries>
         <package android:name="com.browsec.vpn"/>
         <intent><action android:name="android.speech.RecognitionService"/></intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
     </queries>
     <application android:label="JARVIS" android:theme="@android:style/Theme.Material.NoActionBar" android:supportsRtl="true">
         <service android:name=".JarvisInCallService" android:permission="android.permission.BIND_INCALL_SERVICE" android:exported="true">
