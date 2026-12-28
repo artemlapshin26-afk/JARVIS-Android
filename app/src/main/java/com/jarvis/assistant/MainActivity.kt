@@ -56,6 +56,16 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                         }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("СЛУШАТЬ КОМАНДУ") }
                         Spacer(Modifier.height(12.dp))
+                        Button(onClick = {
+                            val intent = Intent(this@MainActivity, JarvisListeningService::class.java)
+                            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+                            say("Фоновый режим запущен. Я буду слушать команды, пока работает служба.")
+                        }, modifier = Modifier.fillMaxWidth()) { Text("ЗАПУСТИТЬ ФОНОВОЕ СЛУШАНИЕ") }
+                        OutlinedButton(onClick = {
+                            stopService(Intent(this@MainActivity, JarvisListeningService::class.java))
+                            say("Фоновое слушание остановлено.")
+                        }, modifier = Modifier.fillMaxWidth()) { Text("ОСТАНОВИТЬ ФОНОВОЕ СЛУШАНИЕ") }
+                        Spacer(Modifier.height(12.dp))
                         OutlinedButton(onClick = { say("Да, сэр?") }, modifier = Modifier.fillMaxWidth()) { Text("ПРОВЕРИТЬ ГОЛОС") }
                         Spacer(Modifier.height(24.dp))
                         Text("GPT и Claude открываются только после обнаружения VPN.", color = Color(0xFF8CA9BD), fontSize = 12.sp)
@@ -69,7 +79,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (result == TextToSpeech.SUCCESS) {
             val language = tts?.setLanguage(Locale("ru", "RU"))
             voiceReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED
-            if (voiceReady) tts?.setSpeechRate(0.92f)
+            if (voiceReady) { tts?.setSpeechRate(0.86f); tts?.setPitch(0.78f) }
         }
     }
 
@@ -110,7 +120,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun runCommand(raw: String) {
         val command = raw.lowercase(Locale("ru", "RU")).trim()
         when {
-            "который час" in command || command == "время" -> {
+            "который час" in command || "скажи время" in command || "сколько времени" in command || command == "время" -> {
                 val time = SimpleDateFormat("HH:mm", Locale("ru", "RU")).format(Date())
                 say("Сейчас $time.")
             }
@@ -121,6 +131,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 if (intent.resolveActivity(packageManager) != null) startActivity(intent) else say("Не нашёл приложение часов.")
             }
             "открой browsec" in command || "открой бровсек" in command -> openBrowsec()
+            listOf("запусти chrome", "открой chrome", "запусти хром", "открой хром").any { it in command } -> openChrome()
+            listOf("запусти браузер", "открой браузер", "открой интернет", "запусти интернет").any { it in command } -> openBrowser()
             command.startsWith("открой ") -> {
                 val name = command.removePrefix("открой ").trim()
                 val app = packageManager.getInstalledApplications(PackageManager.GET_META_DATA).firstOrNull {
@@ -131,6 +143,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
             else -> say("Сэр, эту команду я пока не умею выполнять.")
         }
+    }
+
+    private fun openChrome() {
+        val launch = packageManager.getLaunchIntentForPackage("com.android.chrome")
+        if (launch != null) { startActivity(launch); say("Открываю Chrome, сэр.") }
+        else { openBrowser() }
+    }
+
+    private fun openBrowser() {
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com"))
+        if (intent.resolveActivity(packageManager) != null) {
+            startActivity(intent)
+            say("Открываю браузер, сэр.")
+        } else say("Сэр, браузер не найден.")
     }
 
     private fun vpnDetected(): Boolean {
