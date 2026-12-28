@@ -55,7 +55,7 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
         if (status == TextToSpeech.SUCCESS) {
             val result = tts?.setLanguage(Locale("ru", "RU"))
             ready = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
-            if (ready) { tts?.setPitch(0.78f); tts?.setSpeechRate(0.86f) }
+            if (ready) { tts?.setPitch(0.74f); tts?.setSpeechRate(0.84f) }
         }
     }
 
@@ -124,19 +124,19 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
                 speak("Фоновое слушание остановлено.")
                 stopSelf()
             }
-            else -> speak("Команда не распознана, сэр.")
+            else -> speak("Сэр, я не совсем расслышал. Повторите, пожалуйста.")
         }
     }
 
     private fun launchChrome() {
         val intent = packageManager.getLaunchIntentForPackage("com.android.chrome")
-        if (intent != null) { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(intent); speak("Открываю Chrome, сэр.") }
+        if (intent != null) { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(intent); speak("Разумеется, сэр. Открываю Chrome.") }
         else launchBrowser()
     }
 
     private fun launchBrowser() {
         val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try { startActivity(intent); speak("Открываю браузер, сэр.") } catch (_: Exception) { speak("Браузер не найден.") }
+        try { startActivity(intent); speak("Разумеется, сэр. Открываю браузер.") } catch (_: Exception) { speak("Браузер не найден.") }
     }
 
     private fun openAi(url: String) {
