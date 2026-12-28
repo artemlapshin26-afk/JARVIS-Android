@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 Surface(Modifier.fillMaxSize(), color = Color(0xFF080D18)) {
                     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Text("J.A.R.V.I.S.", color = Color(0xFF61D9FF), fontSize = 34.sp)
-                        Text("PERSONAL ASSISTANT", color = Color(0xFF8CA9BD), fontSize = 12.sp)
+                        Text("CINEMATIC  •  PROACTIVE", color = Color(0xFF8CA9BD), fontSize = 12.sp)
                         Spacer(Modifier.height(32.dp))
                         Text(status, color = Color.White, fontSize = 17.sp)
                         Spacer(Modifier.height(24.dp))
@@ -106,7 +106,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (result == TextToSpeech.SUCCESS) {
             val language = tts?.setLanguage(Locale("ru", "RU"))
             voiceReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED
-            if (voiceReady) { tts?.setSpeechRate(0.86f); tts?.setPitch(0.78f) }
+            if (voiceReady) {
+                tts?.setSpeechRate(0.84f)
+                tts?.setPitch(0.74f)
+                say("Добро пожаловать, сэр. Система готова. Чем могу быть полезен?")
+            }
         }
     }
 
