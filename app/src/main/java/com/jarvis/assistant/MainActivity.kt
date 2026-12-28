@@ -1,0 +1,166 @@
+package com.jarvis.assistant
+
+import android.Manifest
+import android.app.AlarmClock
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
+    private var tts: TextToSpeech? = null
+    private var recognizer: SpeechRecognizer? = null
+    private var updateStatus: ((String) -> Unit)? = null
+    private var voiceReady = false
+
+    private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) listen() else say("Сэр, разрешение на микрофон не предоставлено.")
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this, this)
+        setContent {
+            var status by remember { mutableStateOf("Система готова. Нажмите кнопку и произнесите команду.") }
+            updateStatus = { status = it }
+            MaterialTheme {
+                Surface(Modifier.fillMaxSize(), color = Color(0xFF080D18)) {
+                    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Text("J.A.R.V.I.S.", color = Color(0xFF61D9FF), fontSize = 34.sp)
+                        Text("PERSONAL ASSISTANT", color = Color(0xFF8CA9BD), fontSize = 12.sp)
+                        Spacer(Modifier.height(32.dp))
+                        Text(status, color = Color.White, fontSize = 17.sp)
+                        Spacer(Modifier.height(24.dp))
+                        Button(onClick = {
+                            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
+                            else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                        }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("СЛУШАТЬ КОМАНДУ") }
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(onClick = { say("Да, сэр?") }, modifier = Modifier.fillMaxWidth()) { Text("ПРОВЕРИТЬ ГОЛОС") }
+                        Spacer(Modifier.height(24.dp))
+                        Text("GPT и Claude открываются только после обнаружения VPN.", color = Color(0xFF8CA9BD), fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onInit(result: Int) {
+        if (result == TextToSpeech.SUCCESS) {
+            val language = tts?.setLanguage(Locale("ru", "RU"))
+            voiceReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED
+            if (voiceReady) tts?.setSpeechRate(0.92f)
+        }
+    }
+
+    private fun say(text: String) {
+        updateStatus?.invoke(text)
+        if (voiceReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
+    }
+
+    private fun listen() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            say("Сэр, распознавание речи недоступно.")
+            return
+        }
+        recognizer?.destroy()
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { sr ->
+            sr.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) { updateStatus?.invoke("Слушаю вас, сэр…") }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { updateStatus?.invoke("Обрабатываю команду…") }
+                override fun onError(error: Int) { updateStatus?.invoke("Не распознано. Нажмите и попробуйте снова.") }
+                override fun onResults(results: Bundle?) {
+                    val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    runCommand(phrase)
+                }
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            }
+            sr.startListening(intent)
+        }
+    }
+
+    private fun runCommand(raw: String) {
+        val command = raw.lowercase(Locale("ru", "RU")).trim()
+        when {
+            "который час" in command || command == "время" -> {
+                val time = SimpleDateFormat("HH:mm", Locale("ru", "RU")).format(Date())
+                say("Сейчас $time.")
+            }
+            "открой gpt" in command || "открой чат гпт" in command || "открой chatgpt" in command -> openAi("https://chatgpt.com")
+            "открой claude" in command || "открой клауд" in command -> openAi("https://claude.ai")
+            "будильник" in command -> {
+                val intent = Intent(AlarmClock.ACTION_SHOW_ALARMS)
+                if (intent.resolveActivity(packageManager) != null) startActivity(intent) else say("Не нашёл приложение часов.")
+            }
+            "открой browsec" in command || "открой бровсек" in command -> openBrowsec()
+            command.startsWith("открой ") -> {
+                val name = command.removePrefix("открой ").trim()
+                val app = packageManager.getInstalledApplications(PackageManager.GET_META_DATA).firstOrNull {
+                    packageManager.getApplicationLabel(it).toString().lowercase(Locale("ru", "RU")).contains(name)
+                }
+                val launch = app?.let { packageManager.getLaunchIntentForPackage(it.packageName) }
+                if (launch != null) { startActivity(launch); say("Открываю $name.") } else say("Приложение $name не найдено.")
+            }
+            else -> say("Сэр, эту команду я пока не умею выполнять.")
+        }
+    }
+
+    private fun vpnDetected(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        return cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+    }
+
+    private fun openAi(url: String) {
+        if (vpnDetected()) {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+            say("VPN обнаружен. Открываю сервис.")
+        } else {
+            say("Сэр, защищённое соединение не установлено. Подключите Browsec. AI-сервис не будет открыт.")
+            openBrowsec()
+        }
+    }
+
+    private fun openBrowsec() {
+        val launch = packageManager.getLaunchIntentForPackage("com.browsec.vpn")
+        if (launch != null) startActivity(launch)
+        else {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://browsec.com/")))
+            say("Browsec не найден. Открыл сайт.")
+        }
+    }
+
+    override fun onDestroy() {
+        recognizer?.destroy()
+        tts?.stop()
+        tts?.shutdown()
+        super.onDestroy()
+    }
+}
