@@ -28,6 +28,7 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
     private var stopping = false
     private var pendingCommand: String? = null
     private var pendingDescription: String? = null
+    private var awaitingCommand = false
 
     override fun onCreate() {
         super.onCreate()
@@ -127,12 +128,18 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
 
     private fun handle(raw: String) {
         val c = raw.lowercase(Locale("ru", "RU")).trim()
+        if (pendingCommand == null && awaitingCommand) {
+            awaitingCommand = false
+            handleActivatedCommand(c)
+            return
+        }
         if (pendingCommand == null) {
             val hasWakeWord = c == "джарвис" || c.startsWith("джарвис ") || c.startsWith("джарвис,") ||
                 c == "jarvis" || c.startsWith("jarvis ") || c.startsWith("jarvis,")
             if (!hasWakeWord) return
             val spokenCommand = c.removePrefix("джарвис").removePrefix("jarvis").trimStart(' ', ',', '.', '!', '?')
             if (spokenCommand.isBlank()) {
+                awaitingCommand = true
                 speak("Слушаю вас, сэр.")
                 return
             }
@@ -199,6 +206,7 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
         listOf("отклони звонок", "сбрось звонок", "отклонить вызов", "не отвечай").any { it in c } -> "отклонить входящий звонок"
         listOf("заверши разговор", "закончи звонок", "сбрось вызов").any { it in c } -> "завершить текущий звонок"
         c.contains("останови джарвис") || c.contains("выключи слушание") -> "остановить фоновое слушание JARVIS"
+        c.startsWith("открой ") || c.startsWith("запусти ") -> "открыть приложение ${c.substringAfter(' ').trim()}"
         else -> null
     }
 
@@ -224,9 +232,33 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
             c.contains("останови джарвис") || c.contains("выключи слушание") -> {
                 stopping = true
                 speak("Фоновое слушание остановлено.")
-                android.os.Handler(mainLooper).postDelayed({ stopSelf() }, 1200)
+                android.os.Handler(mainLooper).postDelayed({ stopSelf() }, 2500)
             }
+            c.startsWith("открой ") || c.startsWith("запусти ") -> launchInstalledApp(c.substringAfter(' ').trim())
             else -> speak("Сэр, я не совсем расслышал. Повторите, пожалуйста.")
+        }
+    }
+
+    private fun launchInstalledApp(query: String) {
+        if (query.isBlank()) {
+            speak("Какое приложение открыть, сэр?")
+            return
+        }
+        val apps = packageManager.getInstalledApplications(0)
+        val match = apps.firstOrNull {
+            packageManager.getApplicationLabel(it).toString().lowercase(Locale("ru", "RU")).contains(query)
+        }
+        val launchIntent = match?.let { packageManager.getLaunchIntentForPackage(it.packageName) }
+        if (launchIntent != null) {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                startActivity(launchIntent)
+                speak("Разумеется, сэр. Открываю ${packageManager.getApplicationLabel(match)}.")
+            } catch (_: Exception) {
+                speak("Не удалось открыть приложение, сэр.")
+            }
+        } else {
+            speak("Не нашёл приложение ${query}. Проверьте его название, сэр.")
         }
     }
 
