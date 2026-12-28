@@ -290,7 +290,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 701) {\n            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) {\n                startService(Intent(this, JarvisAvatarService::class.java))\n                say("Разумеется, сэр. Я буду рядом.")\n            } else say("Разрешение на отображение поверх приложений не предоставлено.")\n        }\n        if (requestCode == 700) {
+        if (requestCode == 701) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) {
+                startService(Intent(this, JarvisAvatarService::class.java))
+                say("Разумеется, сэр. Я буду рядом.")
+            } else {
+                say("Разрешение на отображение поверх приложений не предоставлено.")
+            }
+        }
+        if (requestCode == 700) {
             say(if (resultCode == RESULT_OK) "JARVIS назначен приложением телефона по умолчанию." else "Назначение не выполнено. Вы можете повторить позже.")
         }
     }
