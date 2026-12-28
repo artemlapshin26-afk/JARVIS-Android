@@ -5,6 +5,7 @@ import android.app.role.RoleManager
 import android.os.Build
 import android.provider.AlarmClock
 import android.provider.Settings
+import android.net.Uri
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -62,8 +63,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 Surface(Modifier.fillMaxSize(), color = Color(0xFF080D18)) {
                     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Text("J.A.R.V.I.S.", color = Color(0xFF61D9FF), fontSize = 34.sp)
-                        Text("CINEMATIC  •  PROACTIVE", color = Color(0xFF8CA9BD), fontSize = 12.sp)
-                        Spacer(Modifier.height(32.dp))
+                        Text("CINEMATIC  •  BALANCED", color = Color(0xFF8CA9BD), fontSize = 12.sp)
+                        Spacer(Modifier.height(18.dp))
+                        Button(onClick = { showAvatar() }, modifier = Modifier.fillMaxWidth()) { Text("ЗАПУСТИТЬ ПЛАВАЮЩЕГО JARVIS") }
+                        OutlinedButton(onClick = { stopService(Intent(this@MainActivity, JarvisAvatarService::class.java)); say("Аватар JARVIS скрыт, сэр.") }, modifier = Modifier.fillMaxWidth()) { Text("СКРЫТЬ ПЛАВАЮЩЕГО JARVIS") }
+                        Spacer(Modifier.height(14.dp))
                         Text(status, color = Color.White, fontSize = 17.sp)
                         Spacer(Modifier.height(24.dp))
                         Button(onClick = {
@@ -101,6 +105,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                 }
             }
+        }
+    }
+
+    private fun showAvatar() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            say("Сэр, разрешите JARVIS отображаться поверх других приложений.")
+            startActivityForResult(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")), 701)
+            return
+        }
+        try {
+            startService(Intent(this, JarvisAvatarService::class.java))
+            say("Плавающий помощник активирован, сэр.")
+        } catch (_: Exception) {
+            say("Не удалось запустить плавающего помощника.")
         }
     }
 
@@ -272,7 +290,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 700) {
+        if (requestCode == 701) {\n            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) {\n                startService(Intent(this, JarvisAvatarService::class.java))\n                say("Разумеется, сэр. Я буду рядом.")\n            } else say("Разрешение на отображение поверх приложений не предоставлено.")\n        }\n        if (requestCode == 700) {
             say(if (resultCode == RESULT_OK) "JARVIS назначен приложением телефона по умолчанию." else "Назначение не выполнено. Вы можете повторить позже.")
         }
     }
