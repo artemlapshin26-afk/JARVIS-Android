@@ -186,6 +186,19 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun handleActivatedCommand(c: String) {
+        if (isAppInventoryQuery(c)) {
+            speak(DeviceInventory.inventorySummary(this))
+            return
+        }
+        if (isCapabilitiesQuery(c)) {
+            speak(DeviceInventory.capabilitiesSummary(this))
+            return
+        }
+        val appQuery = extractAppQuery(c)
+        if (appQuery != null) {
+            speak(DeviceInventory.appStatus(this, appQuery))
+            return
+        }
         if (isTimeQuery(c)) {
             executeCommand("сколько времени")
             return
@@ -198,6 +211,26 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
         pendingCommand = c
         pendingDescription = description
         speak("Сэр, я правильно понял: $description? Скажите «да» или «нет».")
+    }
+
+    private fun isAppInventoryQuery(c: String): Boolean {
+        val q = c.lowercase(Locale("ru", "RU"))
+        return listOf("какие приложения установлены", "что установлено", "что у меня установлено",
+            "какие у меня приложения", "покажи приложения", "список приложений").any { q.contains(it) }
+    }
+
+    private fun isCapabilitiesQuery(c: String): Boolean {
+        val q = c.lowercase(Locale("ru", "RU"))
+        return listOf("что ты умеешь", "что умеешь", "что доступно на телефоне",
+            "какие функции доступны", "что есть в телефоне", "возможности телефона").any { q.contains(it) }
+    }
+
+    private fun extractAppQuery(c: String): String? {
+        val q = c.lowercase(Locale("ru", "RU")).trim().removeSuffix("?").trim()
+        val prefixes = listOf("есть ли у меня ", "есть ли на телефоне ", "есть ли приложение ",
+            "у меня установлен ", "установлено ли ", "проверь приложение ")
+        val prefix = prefixes.firstOrNull { q.startsWith(it) } ?: return null
+        return q.removePrefix(prefix).trim().removePrefix("приложение ").trim().takeIf { it.isNotBlank() }
     }
 
     private fun isTimeQuery(c: String): Boolean {
@@ -255,21 +288,20 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
             speak("Какое приложение открыть, сэр?")
             return
         }
-        val apps = packageManager.getInstalledApplications(0)
-        val match = apps.firstOrNull {
-            packageManager.getApplicationLabel(it).toString().lowercase(Locale("ru", "RU")).contains(query)
+        val match = DeviceInventory.findApp(this, query)
+        val launchIntent = match?.let {
+            packageManager.getLaunchIntentForPackage(it.activityInfo.packageName)
         }
-        val launchIntent = match?.let { packageManager.getLaunchIntentForPackage(it.packageName) }
         if (launchIntent != null) {
             launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             try {
                 startActivity(launchIntent)
-                speak("Разумеется, сэр. Открываю ${packageManager.getApplicationLabel(match)}.")
+                speak("Разумеется, сэр. Открываю ${match.loadLabel(packageManager)}.")
             } catch (_: Exception) {
-                speak("Не удалось открыть приложение, сэр.")
+                speak("Приложение найдено, но запустить его не удалось, сэр.")
             }
         } else {
-            speak("Не нашёл приложение ${query}. Проверьте его название, сэр.")
+            speak("Сэр, приложение $query не обнаружено среди доступных для запуска.")
         }
     }
 
