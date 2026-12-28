@@ -1,6 +1,8 @@
 package com.jarvis.assistant
 
 import android.Manifest
+import android.app.role.RoleManager
+import android.os.Build
 import android.provider.AlarmClock
 import android.content.Context
 import android.content.Intent
@@ -68,6 +70,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(12.dp))
                         OutlinedButton(onClick = { say("Да, сэр?") }, modifier = Modifier.fillMaxWidth()) { Text("ПРОВЕРИТЬ ГОЛОС") }
                         Spacer(Modifier.height(24.dp))
+                        Button(onClick = { requestDialerRole() }, modifier = Modifier.fillMaxWidth()) { Text("СДЕЛАТЬ JARVIS ПРИЛОЖЕНИЕМ ТЕЛЕФОНА") }
                         Text("GPT и Claude открываются только после обнаружения VPN.", color = Color(0xFF8CA9BD), fontSize = 12.sp)
                     }
                 }
@@ -157,6 +160,29 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             startActivity(intent)
             say("Открываю браузер, сэр.")
         } else say("Сэр, браузер не найден.")
+    }
+
+    private fun requestDialerRole() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = getSystemService(RoleManager::class.java)
+            if (roleManager.isRoleAvailable(RoleManager.ROLE_DIALER)) {
+                if (roleManager.isRoleHeld(RoleManager.ROLE_DIALER)) {
+                    say("JARVIS уже назначен приложением телефона по умолчанию.")
+                } else {
+                    startActivityForResult(roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER), 700)
+                }
+            } else say("На этом устройстве роль приложения телефона недоступна.")
+        } else {
+            say("Откройте настройки приложений и выберите JARVIS как приложение телефона по умолчанию.")
+        }
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 700) {
+            say(if (resultCode == RESULT_OK) "JARVIS назначен приложением телефона по умолчанию." else "Назначение не выполнено. Вы можете повторить позже.")
+        }
     }
 
     private fun vpnDetected(): Boolean {
