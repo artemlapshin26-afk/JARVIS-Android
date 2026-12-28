@@ -14,6 +14,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -23,6 +24,9 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var ready = false
     private var restarting = false
+    private var isSpeaking = false
+    private var pendingCommand: String? = null
+    private var pendingDescription: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -55,12 +59,32 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
         if (status == TextToSpeech.SUCCESS) {
             val result = tts?.setLanguage(Locale("ru", "RU"))
             ready = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
-            if (ready) { tts?.setPitch(0.74f); tts?.setSpeechRate(0.84f) }
+            if (ready) {
+                tts?.setPitch(0.74f)
+                tts?.setSpeechRate(0.84f)
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) { isSpeaking = true }
+                    override fun onDone(utteranceId: String?) {
+                        android.os.Handler(mainLooper).post {
+                            isSpeaking = false
+                            restarting = false
+                            if (recognizer != null && !isSpeaking) beginListening()
+                        }
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        android.os.Handler(mainLooper).post { isSpeaking = false; scheduleRestart() }
+                    }
+                })
+            }
         }
     }
 
     private fun speak(text: String) {
-        if (ready) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_bg")
+        if (ready) {
+            isSpeaking = true
+            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_bg")
+        } else scheduleRestart()
     }
 
     private fun beginListening() {
@@ -102,6 +126,59 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
 
     private fun handle(raw: String) {
         val c = raw.lowercase(Locale("ru", "RU")).trim()
+        if (pendingCommand != null) {
+            when {
+                listOf("да", "верно", "правильно", "подтверждаю", "выполняй").any { c == it || c.startsWith("$it ") } -> {
+                    val confirmed = pendingCommand!!
+                    pendingCommand = null
+                    pendingDescription = null
+                    executeCommand(confirmed)
+                }
+                listOf("нет", "неверно", "неправильно", "отмена", "отмени").any { c == it || c.startsWith("$it ") } -> {
+                    pendingCommand = null
+                    pendingDescription = null
+                    speak("Понял, сэр. Команда отменена. Повторите правильную команду.")
+                }
+                listOf("повтори", "повтори команду", "что я сказал").any { it in c } -> {
+                    speak("Сэр, я понял: ${pendingDescription}. Подтвердите или отмените.")
+                }
+                else -> {
+                    val nextDescription = describeCommand(c)
+                    if (nextDescription != null) {
+                        pendingCommand = c
+                        pendingDescription = nextDescription
+                        speak("Предыдущую команду отменил. Сэр, я правильно понял: $nextDescription?")
+                    } else {
+                        speak("Сэр, ответьте «да», «нет» или повторите команду.")
+                    }
+                }
+            }
+            return
+        }
+        val description = describeCommand(c)
+        if (description == null) {
+            speak("Сэр, я не распознал поддерживаемую команду. Повторите, пожалуйста.")
+            return
+        }
+        pendingCommand = c
+        pendingDescription = description
+        speak("Сэр, я правильно понял: $description? Скажите «да» или «нет».")
+    }
+
+    private fun describeCommand(c: String): String? = when {
+        listOf("который час", "скажи время", "сколько времени", "время").any { it in c } -> "назвать текущее время"
+        listOf("запусти chrome", "открой chrome", "запусти хром", "открой хром").any { it in c } -> "открыть Chrome"
+        listOf("запусти браузер", "открой браузер", "открой интернет", "запусти интернет").any { it in c } -> "открыть браузер"
+        listOf("открой gpt", "открой чат гпт", "открой chatgpt").any { it in c } -> "открыть ChatGPT после проверки VPN"
+        listOf("открой claude", "открой клауд").any { it in c } -> "открыть Claude после проверки VPN"
+        listOf("ответь на звонок", "прими звонок", "ответь", "принять вызов").any { it in c } -> "ответить на входящий звонок"
+        listOf("отклони звонок", "сбрось звонок", "отклонить вызов", "не отвечай").any { it in c } -> "отклонить входящий звонок"
+        listOf("заверши разговор", "закончи звонок", "сбрось вызов").any { it in c } -> "завершить текущий звонок"
+        c.contains("останови джарвис") || c.contains("выключи слушание") -> "остановить фоновое слушание JARVIS"
+        else -> null
+    }
+
+    private fun executeCommand(c: String) {
         when {
             listOf("который час", "скажи время", "сколько времени", "время").any { it in c } -> {
                 val now = SimpleDateFormat("HH:mm", Locale("ru", "RU")).format(Date())
