@@ -186,6 +186,10 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun handleActivatedCommand(c: String) {
+        if (isTimeQuery(c)) {
+            executeCommand("сколько времени")
+            return
+        }
         val description = describeCommand(c)
         if (description == null) {
             speak("Сэр, я не распознал поддерживаемую команду. Повторите, пожалуйста.")
@@ -196,8 +200,15 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
         speak("Сэр, я правильно понял: $description? Скажите «да» или «нет».")
     }
 
+    private fun isTimeQuery(c: String): Boolean {
+        val q = c.lowercase(Locale("ru", "RU")).replace(Regex("[^а-яёa-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+        return listOf("который час", "который сейчас час", "скажи время", "назови время",
+            "сколько времени", "сколько время", "сколько сейчас времени", "подскажи время",
+            "время", "время сейчас").any { q == it || q.contains(it) }
+    }
+
     private fun describeCommand(c: String): String? = when {
-        listOf("который час", "скажи время", "сколько времени", "время").any { it in c } -> "назвать текущее время"
+        isTimeQuery(c) -> "назвать текущее время"
         listOf("запусти chrome", "открой chrome", "запусти хром", "открой хром").any { it in c } -> "открыть Chrome"
         listOf("запусти браузер", "открой браузер", "открой интернет", "запусти интернет").any { it in c } -> "открыть браузер"
         listOf("открой gpt", "открой чат гпт", "открой chatgpt").any { it in c } -> "открыть ChatGPT после проверки VPN"
@@ -212,7 +223,7 @@ class JarvisListeningService : Service(), TextToSpeech.OnInitListener {
 
     private fun executeCommand(c: String) {
         when {
-            listOf("который час", "скажи время", "сколько времени", "время").any { it in c } -> {
+            isTimeQuery(c) -> {
                 val now = SimpleDateFormat("HH:mm", Locale("ru", "RU")).format(Date())
                 speak("Сейчас $now.")
             }
