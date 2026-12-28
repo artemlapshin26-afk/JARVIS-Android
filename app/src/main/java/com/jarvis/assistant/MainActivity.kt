@@ -36,11 +36,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var voiceReady = false
     private var pendingCommand: String? = null
     private var pendingDescription: String? = null
+    private var startBackgroundAfterPermission = false
 
     private val contactsPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> say(if (ok) "Доступ к контактам разрешён. Теперь я смогу называть сохранённые контакты." else "Без доступа к контактам я буду объявлять неизвестный номер.") }
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) listen() else say("Сэр, разрешение на микрофон не предоставлено.")
+        if (ok) {
+            if (startBackgroundAfterPermission) startBackgroundListening() else listen()
+        } else say("Сэр, разрешение на микрофон не предоставлено.")
+        startBackgroundAfterPermission = false
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,9 +67,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("СЛУШАТЬ КОМАНДУ") }
                         Spacer(Modifier.height(12.dp))
                         Button(onClick = {
-                            val intent = Intent(this@MainActivity, JarvisListeningService::class.java)
-                            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-                            say("Фоновый режим запущен. Я буду слушать команды, пока работает служба.")
+                            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                startBackgroundListening()
+                            } else {
+                                startBackgroundAfterPermission = true
+                                micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                            }
                         }, modifier = Modifier.fillMaxWidth()) { Text("ЗАПУСТИТЬ ФОНОВОЕ СЛУШАНИЕ") }
                         OutlinedButton(onClick = {
                             stopService(Intent(this@MainActivity, JarvisListeningService::class.java))
@@ -80,6 +87,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                 }
             }
+        }
+    }
+
+    private fun startBackgroundListening() {
+        try {
+            val intent = Intent(this, JarvisListeningService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+            say("Фоновая служба запускается, сэр. Проверьте постоянное уведомление JARVIS.")
+        } catch (_: SecurityException) {
+            say("Сэр, Android не разрешил запуск микрофона в фоне. Проверьте разрешения и настройки батареи.")
+        } catch (_: Exception) {
+            say("Сэр, не удалось запустить фоновое слушание.")
         }
     }
 
